@@ -37,6 +37,8 @@ import { buildUserInstructionsSection } from '../capabilities/userInstructions'
 import type { SkillMetadata } from '../../agent-v3/capabilities/skillsService/SkillsService'
 import type { McpClientManager } from '../capabilities/mcp/McpClientManager'
 import { buildMcpSection, installableIntegrations } from '../capabilities/mcp/promptSection'
+import { ENVIRONMENT_BLOCK } from '../../../shared/contextMarkers'
+import type { ContextComposition } from '../../../shared/contextComposition'
 import {
   createAskUserTool,
   UNATTENDED_ANSWER_MS,
@@ -316,8 +318,10 @@ export interface SessionContext {
    */
   onVoiceReport?: VoiceReportToolDeps['report']
   /** 上下文用量 / 压缩状态回调，转成 IPC 事件给界面 */
-  onUsage?: (info: { tokens: number; contextWindow: number }) => void
+  onUsage?: (info: { tokens: number; contextWindow: number; compactAt: number }) => void
   onCompacting?: (info: { tokensBefore: number }) => void
+  /** 每次请求前量的上下文构成，转成 IPC 事件给活动面板。只有主会话给，同 `onUsage` */
+  onComposition?: (composition: ContextComposition) => void
   /** 子 agent 内部只跑一层，不再向下派生 —— 防止无限递归 */
   isSubAgent?: boolean
   /**
@@ -824,9 +828,14 @@ export async function createUnrealAgent(ctx: SessionContext): Promise<CreatedAge
     ctx.auditorJudges
   )
     ctx.toolSearchEnabled = false
+  let compositionPool: () => readonly UnrealAgentTool<never>[] = () => []
   const runtime = await resolveAgentModel(ctx.modelRequest, ctx.thinkingLevel, ctx.fastMode, {
     // ctx 上的回调是 agent 建好之后才挂上的，这里晚绑定
-    onThinkingDowngraded: (info) => ctx.onThinkingDowngraded?.(info)
+    onThinkingDowngraded: (info) => ctx.onThinkingDowngraded?.(info),
+    // 工具池要等下面装配完才有，晚绑定
+    ...(ctx.onComposition
+      ? { onComposition: ctx.onComposition, toolPool: () => compositionPool() }
+      : {})
   })
   const { selection, models, summaryModel } = runtime
   // 工作室模式：模型请求按网关的实际反应自适应排队、卡死重发（见 `core/team/requestGate.ts`）。
@@ -950,6 +959,11 @@ export async function createUnrealAgent(ctx: SessionContext): Promise<CreatedAge
       })
     : undefined
   const tools = search ? search.getTools() : toolsFor(ctx.ueConnected)
+  // 「按需加载」按此刻能用的工具算：没连编辑器时 `godot.editor` 的工具本来就用不上，不算它们
+  compositionPool = () => [
+    ...toolsFor(ctx.ueConnected),
+    ...(search ? [search.tool, ...(search.callTool ? [search.callTool] : [])] : [])
+  ]
   const systemPromptFor = (context: SessionContext): string =>
     // 主模型看不了图、但截图会交给视觉模型看时，按「看得到」说（见 `toolImagesVisible`）
     buildSystemPrompt(
@@ -1458,6 +1472,7 @@ export async function runSubAgent(
     // 冒上去会让界面的用量条在主对话和子任务之间来回跳。
     onUsage: undefined,
     onCompacting: undefined,
+    onComposition: undefined,
     ...(input.namespaces ? { namespaces: input.namespaces } : {}),
     ...(input.toolNames ? { toolNames: input.toolNames } : {}),
     ...(input.auditorJudges ? { auditorJudges: input.auditorJudges } : {}),
@@ -2186,7 +2201,7 @@ export function buildSystemPrompt(
           ...(ctx.team.pm ? { pm: true } : {})
         }) + '\n'
       : '') +
-    `\n<environment>\n${environment.join('\n')}\n</environment>\n`
+    `\n${ENVIRONMENT_BLOCK.open}\n${environment.join('\n')}\n${ENVIRONMENT_BLOCK.close}\n`
   )
 }
 

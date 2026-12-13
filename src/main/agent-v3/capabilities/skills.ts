@@ -43,6 +43,7 @@ import {
 } from '../../agent-v3/capabilities/skillsService/SkillsService'
 import { rewriteCrossReferences } from '../tools/toolNames'
 import { defineTool, type ToolOutcome, type UnrealAgentTool } from '../tools/defineTool'
+import { SKILLS_BLOCK } from '../../../shared/contextMarkers'
 
 /**
  * skill 搜索路径。**顺序即优先级** —— 同名时先发现的胜出：
@@ -506,9 +507,9 @@ that exact skill name before answering or acting.
 When a skill body points at a file under \`references/\`, \`scripts/\` or \`assets/\`, call
 \`read_skill_resource\` with the skill name and that relative path.
 
-<available_skills>
+${SKILLS_BLOCK.open}
 ${list}
-</available_skills>
+${SKILLS_BLOCK.close}
 `
 }
 

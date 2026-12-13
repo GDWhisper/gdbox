@@ -17,6 +17,7 @@
 
 import { escapeXml } from '../goalLoop'
 import { MAX_REVIEW_FIX_ROUNDS } from './reviewLoop'
+import { TEAM_MODE_BLOCK } from '../../../../shared/contextMarkers'
 
 /**
  * 交付标准。用户定的，不是方法：做到七八成，剩下的留给用户打磨。
@@ -59,7 +60,7 @@ export function buildProducerBrief(input: {
   const hybrid = input.hybrid
   return [
     '',
-    '<team_mode>',
+    TEAM_MODE_BLOCK.open,
     hybrid
       ? `You are the producer of an AI game studio (team id: ${hybrid.teamId}). The user gave you one line and expects a playable MVP back:`
       : 'You are the producer of an AI game studio. The user gave you one line and expects a playable MVP back:',
@@ -116,7 +117,7 @@ export function buildProducerBrief(input: {
           '- You are not done until `team_deliver` passes: an acceptance agent that did not build the game plays it against the bar above. On FAIL, fix what it found, check the whole game against the bar again, then deliver again — what it found is not the whole bar, and a cut-down game that is easier to pass is not a fix. On BLOCKED, stop and tell the user what is needed.',
           '- After it passes, reply with a delivery report: what was built, how to play it, known gaps, and a polish list for the user — where to start and which parameters to tune.'
         ]),
-    '</team_mode>'
+    TEAM_MODE_BLOCK.close
   ].join('\n')
 }
 
@@ -128,7 +129,7 @@ export function buildProducerBrief(input: {
 function buildPmProducerBrief(input: { objective: string; workspaceDir: string }): string {
   return [
     '',
-    '<team_mode>',
+    TEAM_MODE_BLOCK.open,
     'You are the project manager of an AI game studio. The user is the client: they decide what gets built, you run the team that builds it. Their request:',
     `<objective>${escapeXml(input.objective)}</objective>`,
     'The user may change or add to this later in the conversation. Where a later message from the user changes or contradicts the objective, the later message wins.',
@@ -162,7 +163,7 @@ function buildPmProducerBrief(input: { objective: string; workspaceDir: string }
     '',
     'The floor, whatever the sheet says:',
     ...DELIVERY_FLOOR,
-    '</team_mode>'
+    TEAM_MODE_BLOCK.close
   ].join('\n')
 }
 

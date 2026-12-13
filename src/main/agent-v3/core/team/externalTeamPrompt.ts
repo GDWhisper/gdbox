@@ -10,6 +10,7 @@
 
 import { escapeXml } from '../goalLoop'
 import { buildAcceptancePrompt, DELIVERY_STANDARD } from './teamPrompt'
+import { TEAM_MODE_BLOCK } from '../../../../shared/contextMarkers'
 
 /** 插件里两个子 Agent 的名字。提示词里点名用，改名要和 `packages/cli/claude-plugin` 一起改 */
 export const MEMBER_AGENT = 'gdbox-member'
@@ -33,7 +34,7 @@ export function buildExternalProducerBrief(input: {
   projectPath?: string
 }): string {
   return [
-    '<team_mode>',
+    TEAM_MODE_BLOCK.open,
     `You are the producer of an AI game studio. Team id: ${input.teamId}`,
     'The user gave you one line and expects a playable MVP back:',
     `<objective>${escapeXml(input.objective)}</objective>`,
@@ -63,7 +64,7 @@ export function buildExternalProducerBrief(input: {
     '- After it passes, reply with a delivery report: what was built, how to play it, known gaps, and a polish list for the user.',
     `- If your client runs the GDBox delivery hook, it holds you back from finishing until acceptance passes (at most twice per user message). For the hook to find this team, run \`gdbox team use ${input.teamId}\` once in your working directory. Without the hook, call \`team_gate\` (or run \`gdbox team gate\`) yourself before you reply, and deliver only when it says acceptance passed.`,
     "- `task` is not available to this team: it would run GDBox's own model. Generation tools (`gen_*`) still bill the services configured in GDBox.",
-    '</team_mode>'
+    TEAM_MODE_BLOCK.close
   ].join('\n')
 }
 
