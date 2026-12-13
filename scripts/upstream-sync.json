@@ -1981,6 +1981,20 @@
       "snapshot": "8278b091636dcb585e8d113ff4f4f4eb14481a31",
       "note": "迁入提示条顶部居中、文字居中",
       "verification": "相关测试通过；VERIFY_BASE=HEAD verify:changed 仅 toolSearchCatalog 一项失败（computer 组无技能引用），补 godot-verify-changes 后该项与技能校验通过；GDBox 外对 WinForms 测试窗口实跑工具层通过；提示条与 Esc 未在应用内实测，Godot 导出版未实测"
+    },
+    "10f6274493c246db939d7ed73a6814e13da15f49": {
+      "status": "ported",
+      "local": "b69da4320b90fbdb869630b2366db729ea1a4531",
+      "snapshot": "31c6ab8d88f4bb93e4fb25e29c7b62019afd956d",
+      "note": "上下文构成分类与 compactAt；去掉 hook、库详情页，工程上下文按 Godot 适配",
+      "verification": "GDBox dev 盒子真模型跑通：上下文块分组、清单有数"
+    },
+    "31c6ab8d88f4bb93e4fb25e29c7b62019afd956d": {
+      "status": "ported",
+      "local": "2fc3690c54f9f41faf61a872d03da628adb227ef",
+      "snapshot": "31c6ab8d88f4bb93e4fb25e29c7b62019afd956d",
+      "note": "活动面板；Godot 版本、运行按钮留顶栏、没有清空",
+      "verification": "GDBox dev 盒子真模型跑通，verify:changed 全绿"
     }
   }
 }
