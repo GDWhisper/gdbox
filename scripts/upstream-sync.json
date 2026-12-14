@@ -1995,6 +1995,27 @@
       "snapshot": "31c6ab8d88f4bb93e4fb25e29c7b62019afd956d",
       "note": "活动面板；Godot 版本、运行按钮留顶栏、没有清空",
       "verification": "GDBox dev 盒子真模型跑通，verify:changed 全绿"
+    },
+    "21745c8f9d569f62ed8e531a8bd61ab208fa013d": {
+      "status": "ported",
+      "local": "bb692b3be8979024d4464a6a87899f8a2a724e63",
+      "snapshot": "27e7ac2727b873585cb35aa0332b630f5c9c44d5",
+      "note": "sys.executable 按 UTF-8 字节写出，中文用户名/路径不再判未找到",
+      "verification": "verify:changed 全绿；本机实测注册表能找到 C:\\Python313、uv、Anaconda 的 Python，手选 notepad.exe 不会被运行；设置页新按钮未在应用内实看"
+    },
+    "406915e68237991c35275b7ee13212756258d943": {
+      "status": "ported",
+      "local": "bb692b3be8979024d4464a6a87899f8a2a724e63",
+      "snapshot": "27e7ac2727b873585cb35aa0332b630f5c9c44d5",
+      "note": "PEP 514 注册表探测、设置页「选择 Python…」、候选并行探测；测试去掉 GDBox 未移植的在线访问部分",
+      "verification": "verify:changed 全绿；本机实测注册表能找到 C:\\Python313、uv、Anaconda 的 Python，手选 notepad.exe 不会被运行；设置页新按钮未在应用内实看"
+    },
+    "58dfb0c0519ddab0b4ade6bb6a1e764257a2f002": {
+      "status": "ported",
+      "local": "bb692b3be8979024d4464a6a87899f8a2a724e63",
+      "snapshot": "27e7ac2727b873585cb35aa0332b630f5c9c44d5",
+      "note": "手选 Blender 版本低于 5.1 时直接说明",
+      "verification": "verify:changed 全绿；本机实测注册表能找到 C:\\Python313、uv、Anaconda 的 Python，手选 notepad.exe 不会被运行；设置页新按钮未在应用内实看"
     }
   }
 }
