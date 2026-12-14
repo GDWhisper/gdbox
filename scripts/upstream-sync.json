@@ -2016,6 +2016,13 @@
       "snapshot": "27e7ac2727b873585cb35aa0332b630f5c9c44d5",
       "note": "手选 Blender 版本低于 5.1 时直接说明",
       "verification": "verify:changed 全绿；本机实测注册表能找到 C:\\Python313、uv、Anaconda 的 Python，手选 notepad.exe 不会被运行；设置页新按钮未在应用内实看"
+    },
+    "8a0bae9065775ecf4d0574202ab55576c091cf78": {
+      "status": "ported",
+      "local": "4b35f3f8c048675bbb7cffe0f4624746684fee41",
+      "snapshot": "27e7ac2727b873585cb35aa0332b630f5c9c44d5",
+      "note": "在线访问检查与一键开启；文案改为 GDBox",
+      "verification": "相关 141 个测试通过，verify:changed 全绿；未在应用内对真实 Blender 实测"
     }
   }
 }
