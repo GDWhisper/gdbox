@@ -18,7 +18,7 @@
 
 import { execFile } from 'child_process'
 import { existsSync, promises as fs, readFileSync } from 'fs'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { promisify } from 'util'
 import { app } from 'electron'
 
@@ -176,7 +176,9 @@ function newerThan(a: Version, b: Version | undefined): boolean {
  * 装了 5.1 和 5.4 的机器会把插件装进 5.1 —— 扩展是按 Blender 版本分开存的，
  * 用户打开 5.4 时桥根本不在。
  *
- * 代价是每个候选都要问一次版本，不再中途返回。几个 `--version` 而已。
+ * 代价是每个候选都要问一次版本，不再中途返回。几个 `--version` 一起问：
+ * Python 的候选加上注册表能有十来个，WindowsApps 里的别名每个要一两秒，
+ * 挨个问会让设置页卡在「检查中」十几秒。
  */
 async function checkVersioned(
   id: 'blender' | 'python',
@@ -190,8 +192,11 @@ async function checkVersioned(
   // 「找到 4.5，需要 5.1+」，而不是「没找到 Blender」
   let tooOld: { version: Version; item: BlenderPrerequisite } | undefined
 
-  for (const candidate of candidates) {
-    const output = await probeVersionOutput(candidate, versionArgs)
+  const outputs = await Promise.all(
+    candidates.map((candidate) => probeVersionOutput(candidate, versionArgs))
+  )
+  for (const [index, candidate] of candidates.entries()) {
+    const output = outputs[index]
     if (!output) continue
 
     const version = parseVersion(output, name)
@@ -229,13 +234,79 @@ async function checkGit(): Promise<BlenderPrerequisite> {
  * （打开应用商店、不打印版本号）。第一版漏了它，注释却写着「`py` 启动器
  * 单独一支」—— 于是一台装着好好的 Python 3.13 的机器被判「没找到 Python」，
  * 而 Python 这一项又没有「选择…」那样的手动出路，等于永久锁死。
+ *
+ * 用户在界面上手选了就只认那一个：他指的就是要用的，版本不够也要如实说
+ * 「所选的是 3.9」，不能悄悄换成别处探到的另一个。
  */
 async function pythonCandidates(
   platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  picked?: string
 ): Promise<string[]> {
+  if (picked) return looksLikePython(picked) && existsSync(picked) ? [picked] : []
   if (platform !== 'win32') return ['python3', 'python']
-  return ['py', 'python', 'python3', ...(await windowsUserPythons(env))]
+  const all = [
+    'py',
+    'python',
+    'python3',
+    ...(await windowsUserPythons(env)),
+    ...(await registeredPythons())
+  ]
+  // 同一个 exe 在 PATH、用户目录、注册表里可能各出现一次，只问一遍
+  return all.filter(
+    (exe, index) => all.findIndex((other) => other.toLowerCase() === exe.toLowerCase()) === index
+  )
+}
+
+/**
+ * 手选的文件名像不像 Python 解释器（`python.exe`、`python3.13.exe`、`py.exe`、`python3`）。
+ *
+ * 不像就不去跑它：检测是拿 `--version` 把文件**运行起来**问，选错成
+ * `notepad.exe` 会真的弹出一个记事本，再挂满二十秒的超时。
+ */
+function looksLikePython(path: string): boolean {
+  const name = basename(path)
+  return /^(python(3(\.\d+)?)?|py)(\.exe)?$/i.test(name)
+}
+
+/**
+ * 注册表里登记过的 Python（PEP 514，`py` 启动器和 VS Code 都按这个找）。
+ *
+ * 按用户目录猜只认得 python.org 的默认位置。装给所有用户（`C:\Program Files\
+ * Python313`）、装到自定义目录、Python 安装管理器（pymanager）装的、uv 装的、
+ * Anaconda 勾了注册的，都不在那里，又常常不进 PATH —— 但它们都会在
+ * `Software\Python\<公司>\<版本>\InstallPath` 下登记自己。
+ *
+ * 用 PowerShell 读而不用 `reg query`：后者往管道里写的是系统代码页，
+ * 中文路径会读成乱码（和 `resolveInterpreterPath` 那次是同一个坑）。
+ */
+async function registeredPythons(): Promise<string[]> {
+  const script = [
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    "foreach ($root in 'HKCU:\\Software\\Python','HKLM:\\Software\\Python','HKLM:\\Software\\WOW6432Node\\Python') {",
+    '  foreach ($company in Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue) {',
+    '    foreach ($tag in Get-ChildItem -LiteralPath $company.PSPath -ErrorAction SilentlyContinue) {',
+    "      $p = Get-ItemProperty -LiteralPath (Join-Path $tag.PSPath 'InstallPath') -ErrorAction SilentlyContinue",
+    '      if (-not $p) { continue }',
+    '      if ($p.ExecutablePath) { [Console]::Out.WriteLine($p.ExecutablePath) }',
+    "      elseif ($p.'(default)') { [Console]::Out.WriteLine((Join-Path $p.'(default)' 'python.exe')) }",
+    '    }',
+    '  }',
+    '}'
+  ].join('\n')
+  try {
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', script],
+      { timeout: VERSION_PROBE_TIMEOUT_MS, windowsHide: true, encoding: 'utf8' }
+    )
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((exe) => exe && existsSync(exe))
+  } catch {
+    return []
+  }
 }
 
 /**
@@ -261,6 +332,10 @@ async function windowsUserPythons(env: NodeJS.ProcessEnv): Promise<string[]> {
     .filter((exe) => existsSync(exe))
 }
 
+/** 让解释器报出自己的绝对路径，按 UTF-8 字节写出（见 `resolveInterpreterPath`） */
+const RESOLVE_EXECUTABLE_SCRIPT =
+  "import sys; sys.stdout.buffer.write(sys.executable.encode('utf-8'))"
+
 /**
  * 把解释器问成绝对路径。
  *
@@ -273,12 +348,21 @@ async function windowsUserPythons(env: NodeJS.ProcessEnv): Promise<string[]> {
  *
  * 所以问解释器自己要 `sys.executable`：`py` 这种启动器也会如实报出它
  * 真正拉起来的那个 exe，比在 PATH 上猜可靠。
+ *
+ * ## 必须让 Python 按 UTF-8 吐路径
+ *
+ * Python 3.15 之前，stdout 接的是管道时按系统 ANSI 代码页编码，中文 Windows
+ * 上是 GBK；Node 按 UTF-8 解，中文就成了乱码，`existsSync` 判不存在。
+ * python.org 安装器默认装进 `C:\Users\<用户名>\...`，于是**用户名是中文的机器
+ * 上永远「未找到 Python」**，装多少遍都一样，而版本号那一步明明问出来了。
+ * 所以不 `print`，直接往 `stdout.buffer` 写 UTF-8 字节，不依赖环境变量。
  */
 async function resolveInterpreterPath(exe: string): Promise<string | undefined> {
   try {
-    const { stdout } = await execFileAsync(exe, ['-c', 'import sys; print(sys.executable)'], {
+    const { stdout } = await execFileAsync(exe, ['-c', RESOLVE_EXECUTABLE_SCRIPT], {
       timeout: VERSION_PROBE_TIMEOUT_MS,
-      windowsHide: true
+      windowsHide: true,
+      encoding: 'utf8'
     })
     const resolved = stdout.trim().split(/\r?\n/).pop()?.trim()
     return resolved && existsSync(resolved) ? resolved : undefined
@@ -295,11 +379,12 @@ async function resolveInterpreterPath(exe: string): Promise<string | undefined> 
  */
 async function checkPython(
   platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  picked?: string
 ): Promise<BlenderPrerequisite> {
   const found = await checkVersioned(
     'python',
-    await pythonCandidates(platform, env),
+    await pythonCandidates(platform, env, picked),
     ['--version'],
     'Python',
     MIN_PYTHON_VERSION
@@ -317,14 +402,17 @@ export interface BlenderSetupEnvironment {
   home: string
   /** 随包的官方源码 zip。有它就不需要 Git */
   sourceArchive?: string
+  /** 用户在界面上手选的 Python。有它就只认这一个，不再自动探 */
+  pythonPath?: string
 }
 
-function currentEnvironment(): BlenderSetupEnvironment {
+export function currentEnvironment(pythonPath?: string): BlenderSetupEnvironment {
   return {
     platform: process.platform,
     env: process.env,
     home: app.getPath('home'),
-    sourceArchive: bundledSourceArchive()
+    sourceArchive: bundledSourceArchive(),
+    ...(pythonPath?.trim() ? { pythonPath: pythonPath.trim() } : {})
   }
 }
 
@@ -343,7 +431,7 @@ export async function checkPrerequisites(
   return Promise.all([
     checkVersioned('blender', candidates, ['--version'], 'Blender', MIN_BLENDER_VERSION),
     ...(environment.sourceArchive ? [] : [checkGit()]),
-    checkPython(platform, env)
+    checkPython(platform, env, environment.pythonPath)
   ])
 }
 
@@ -465,7 +553,7 @@ export interface BlenderSetupResult {
  * 再点一次就补上了。
  */
 export async function runBlenderSetup(
-  args: { blenderPath?: string } = {},
+  args: { blenderPath?: string; pythonPath?: string } = {},
   environment: BlenderSetupEnvironment = currentEnvironment(),
   deps: BlenderSetupDeps = {}
 ): Promise<BlenderSetupResult> {
@@ -483,7 +571,10 @@ export async function runBlenderSetup(
   // 自己探，不复用 `inspectBlenderSetup` 的返回值 —— 已经配过的机器上那边
   // 会短路成空列表，拿它当前置检查会让每一次「重装修一修」都卡在
   // 「没找到 Python」，而插件装坏的用户正是靠这条路修回来的
-  const prerequisites = await checkPrerequisites(environment)
+  const pickedPython = args.pythonPath?.trim()
+  const prerequisites = await checkPrerequisites(
+    pickedPython ? { ...environment, pythonPath: pickedPython } : environment
+  )
 
   const blenderPath =
     args.blenderPath?.trim() || prerequisites.find((item) => item.id === 'blender')?.path
@@ -511,6 +602,26 @@ export async function runBlenderSetup(
   // 英文 `The official Blender Lab add-on requires Blender 5.1 or newer.`。
   // 界面那边的同一条规则本来就是带条件的，两层必须一致。
   const userPicked = Boolean(args.blenderPath?.trim())
+
+  // 用户手选的那个 Blender 绕过了下面的守卫，得单独问一次版本，
+  // 而且要先问：版本不够的话，先让用户去装 Python 只是白忙。
+  // 漏了这步，选了 4.5 的用户只会在三十秒后看到脚本那句英文，被截成一串
+  // PowerShell 堆栈，看不出是版本问题，只会反复点。
+  // 问不出版本（便携版启动失败、超时）就放行，交给脚本判 —— 不拿猜测挡人。
+  if (userPicked) {
+    const output = await (deps.probeVersion ?? probeVersionOutput)(blenderPath, ['--version'])
+    const version = output ? parseVersion(output, 'Blender') : undefined
+    if (version && !meetsVersion(version, MIN_BLENDER_VERSION)) {
+      const found = `${version.major}.${version.minor}`
+      const min = `${MIN_BLENDER_VERSION.major}.${MIN_BLENDER_VERSION.minor}`
+      return {
+        success: false,
+        message: `所选 Blender 版本为 ${found}，需要 ${min} 或更新版本。`,
+        error: `blender too old: ${found} < ${min} (${blenderPath})`
+      }
+    }
+  }
+
   const blocking = prerequisites.filter(
     (item) => !item.ok && !(item.id === 'blender' && userPicked)
   )
@@ -694,6 +805,8 @@ export interface BlenderSetupDeps {
     python: string,
     sourceArchive?: string
   ) => Promise<string>
+  /** 问可执行文件的版本输出。测试里不真起 Blender */
+  probeVersion?: (exe: string, args: string[]) => Promise<string | undefined>
 }
 
 /** 按平台挑安装脚本。两个脚本的参数形状不一样，这里是唯一分叉点 */
