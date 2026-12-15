@@ -122,14 +122,7 @@ describe('往返：每个写入方的块都认得出来', () => {
     const mainText = [board, snapshot, attachments, media, rendererText].join('\n\n')
     const split = splitUserText(`${runtimeStatus}\n\n${mainText}`)
     expect(Object.keys(split.injected).sort()).toEqual(
-      [
-        'attachments',
-        'editorSnapshot',
-        'knowledge',
-        'other',
-        'runtimeStatus',
-        'team'
-      ].sort()
+      ['attachments', 'editorSnapshot', 'knowledge', 'other', 'runtimeStatus', 'team'].sort()
     )
     expect(split.messages).toBe(estimateTokens(USER_WORDS))
   })
@@ -448,7 +441,10 @@ describe('measureContextComposition', () => {
   })
 
   it('技能、附带内容清单', () => {
-    expect(composition.lists.skills.map((s) => s.name).sort()).toEqual(['godot-door', 'godot-light'])
+    expect(composition.lists.skills.map((s) => s.name).sort()).toEqual([
+      'godot-door',
+      'godot-light'
+    ])
     const skillSum = composition.lists.skills.reduce((s, row) => s + row.share, 0)
     expect(skillSum).toBeCloseTo(composition.shares.skills!, 10)
     expect(composition.lists.injected.map((row) => row.key).sort()).toEqual(
