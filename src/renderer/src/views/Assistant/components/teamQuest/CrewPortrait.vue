@@ -7,6 +7,7 @@
     :style="{
       width: `${PORTRAIT_W * unit}px`,
       height: `${PORTRAIT_H * unit}px`,
+      marginTop: `${-PORTRAIT_BLEED.top * unit}px`,
       marginLeft: `${-PORTRAIT_BLEED.left * unit}px`,
       marginRight: `${-PORTRAIT_BLEED.right * unit}px`
     }"
@@ -36,7 +37,7 @@ const props = withDefaults(
     look?: ModelLook
     pose: Pose
     scale?: number
-    /** 制作人：白领口、领带，同办公室里那个 */
+    /** 制作人戴皇冠，模型未知时保留西装和耳麦 */
     producer?: boolean
   }>(),
   { scale: 2 }
@@ -63,8 +64,8 @@ function schedule(): void {
   if (timer) clearInterval(timer)
   timer = null
   draw()
-  // 动作本身是逐格的（敲两下、眨一下），一秒六帧够了
-  if (resolvedMotion.value !== 'reduced') timer = setInterval(draw, 160)
+  // 逐格绘制。最快的敲键和落笔每秒十格，避免漏掉交替的两只手。
+  if (resolvedMotion.value !== 'reduced') timer = setInterval(draw, 1000 / 12)
 }
 
 onMounted(schedule)

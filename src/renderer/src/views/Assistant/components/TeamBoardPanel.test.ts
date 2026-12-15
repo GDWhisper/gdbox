@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 
 import TeamBoardPanel from './TeamBoardPanel.vue'
+import TeamOffice from './teamOffice/TeamOffice.vue'
+import { PRODUCER_ID } from './teamOffice/officeSim'
+import CrewPortrait from './teamQuest/CrewPortrait.vue'
 import type { TeamModelCandidate, TeamStateView, TeamUsage } from '@core/shared/agentTeam'
 
 const now = Date.now()
@@ -319,6 +322,60 @@ describe('像素画风：委托板', () => {
     expect(card.find('.bubble').text()).toBe('正在干活')
     await card.trigger('click')
     expect(wrapper.find('.crew-detail').exists()).toBe(false)
+  })
+
+  it('切换对话模型时，办公室和角色卡同步换肤，未知模型回到默认造型', async () => {
+    const gpt = { providerId: 'relay', modelId: 'gpt-6.3-astra' }
+    const wrapper = mount(TeamBoardPanel, {
+      props: {
+        team,
+        docked: true,
+        producerModel: gpt,
+        modelChoices: [
+          { ...gpt, key: 'relay/gpt-6.3-astra', name: '主力', providerName: 'Relay', vision: false }
+        ]
+      },
+      global: { stubs: { MarkdownRenderer: stubs.MarkdownRenderer } }
+    })
+    const sim = wrapper.getComponent(TeamOffice).vm.sim
+    const boss = sim.actors.get(PRODUCER_ID)!
+    const portrait = wrapper.get('.crew-card.is-producer').getComponent(CrewPortrait)
+    expect(boss.look).toBe('gpt')
+    expect(portrait.props()).toMatchObject({ producer: true, look: 'gpt' })
+    expect(wrapper.get('.is-producer .card-model').text()).toBe('主力')
+
+    for (const [modelId, look] of [
+      ['deepseek-1214', 'deepseek'],
+      ['unknown', undefined]
+    ] as const) {
+      await wrapper.setProps({ producerModel: { providerId: 'relay', modelId } })
+      expect(sim.actors.get(PRODUCER_ID)).toBe(boss)
+      expect(boss.look).toBe(look)
+      expect(portrait.props('look')).toBe(look)
+      expect(portrait.props('producer')).toBe(true)
+    }
+    wrapper.unmount()
+  })
+
+  it('角色卡根据当前工具切换动作，受阻时优先表现受阻', async () => {
+    const wrapper = docked({ team: { ...team, board: [] }, running: true })
+    const portrait = wrapper.get('button.crew-card').getComponent(CrewPortrait)
+    for (const [tool, pose] of [
+      ['read_file', 'read'],
+      ['write_file', 'type'],
+      ['editor_play', 'play'],
+      ['godot_check', 'lean'],
+      ['screenshot', 'look'],
+      ['team_send', 'chat']
+    ] as const) {
+      await wrapper.setProps({
+        activity: [{ member: '资产统计员', text: `调用 ${tool} player.gd`, at: now }]
+      })
+      expect(portrait.props('pose'), tool).toBe(pose)
+    }
+    await wrapper.setProps({ team })
+    expect(portrait.props('pose')).toBe('facepalm')
+    wrapper.unmount()
   })
 
   it('制作人卡在等某个队员交活：气泡说等谁', () => {

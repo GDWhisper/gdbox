@@ -213,6 +213,7 @@ export type CrewMood = 'work' | 'wait' | 'idle' | 'alert'
 export interface ProducerView {
   /** 模型名；外部团队的制作人在 Claude Code 那边，不知道就空着 */
   model: string
+  look?: ModelLook
   mood: Exclude<CrewMood, 'alert'>
   /** 卡在等哪个队员交活 */
   awaiting?: string

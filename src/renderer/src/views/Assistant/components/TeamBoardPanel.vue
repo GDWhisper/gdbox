@@ -83,6 +83,7 @@
       <div class="office-wrap">
         <TeamOffice
           :team="team"
+          :producer-look="producer.look"
           :running="running"
           :session-id="sessionId"
           :activity="activity ?? []"
@@ -151,6 +152,7 @@ import TeamChampionCard from './TeamChampionCard.vue'
 import PmBriefSection from './PmBriefSection.vue'
 import TeamDismissalList from './TeamDismissalList.vue'
 import TeamOffice from './teamOffice/TeamOffice.vue'
+import { modelLook } from './teamOffice/modelLook'
 import TeamQuestBoard from './teamQuest/TeamQuestBoard.vue'
 import { QUEST_VARS } from './teamQuest/questPalette'
 import { useTeamLabels } from './teamBoardLabels'
@@ -213,6 +215,7 @@ const model = computed(() =>
 
 const producer = computed<ProducerView>(() => ({
   model: props.producerModel ? teamModelLabel(props.modelChoices ?? [], props.producerModel) : '',
+  look: modelLook(props.producerModel),
   ...producerMood(props.team, !!props.running)
 }))
 
@@ -409,7 +412,7 @@ watch(
 .team-board-body {
   flex: 1;
   min-height: 0;
-  /* 办公室下面接一整块深木色的委托板，滚到底也是它 */
+  /* 办公室下面接一整块委托板，滚到底也是它 */
   background: var(--q-bg);
   overflow-y: auto;
 }
@@ -423,7 +426,7 @@ watch(
 }
 
 .office-wrap {
-  /* 办公室装进一个缺角的木框，和下面委托板的框是一套 */
+  /* 办公室和委托板共用缺角边框 */
   padding: 19px 19px 0;
 
   :deep(.team-office),
